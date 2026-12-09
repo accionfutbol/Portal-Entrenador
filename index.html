@@ -16,6 +16,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <style>
 :root{
   --bg:#0c0c0e; --panel:#161619; --panel2:#1f1f24; --line:#2a2a30;
@@ -572,8 +574,46 @@ body.has-bnav-ent .toast{bottom:84px}
 .roster-loading{text-align:center;padding:30px;color:var(--muted);font-size:14px}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+.login-wrap{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;
+  background:linear-gradient(160deg,#0e0e12 0%,#120810 60%,#0c0c0e 100%);overflow:auto}
+.login-wrap.show{display:flex}
+.login-wrap::before{content:"";position:absolute;inset:0;pointer-events:none;background:
+  radial-gradient(ellipse 900px 500px at 110% -10%,rgba(255,46,147,.18),transparent 55%),
+  radial-gradient(ellipse 600px 400px at -10% 120%,rgba(199,15,110,.12),transparent 55%)}
+.login-card{position:relative;z-index:2;width:100%;max-width:400px;margin:20px;background:var(--panel);
+  border:1px solid var(--line);border-radius:24px;padding:48px 36px;text-align:center;box-shadow:0 40px 80px rgba(0,0,0,.6)}
+.login-logo{width:80px;height:80px;margin:0 auto 20px;display:block;filter:drop-shadow(0 6px 20px rgba(255,46,147,.3))}
+.login-title{font-family:'Oswald';font-weight:700;font-size:28px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;color:var(--ink)}
+.login-title em{color:var(--pink);font-style:normal}
+.login-sub{color:var(--muted);font-size:13px;margin-bottom:32px}
+.login-field{width:100%;box-sizing:border-box;background:var(--panel2);border:1.5px solid var(--line);border-radius:12px;
+  padding:14px 16px;color:var(--ink);font-size:14px;font-family:'Inter',sans-serif;margin-bottom:14px;transition:border-color .2s}
+.login-field::placeholder{color:var(--muted2)}
+.login-field:focus{border-color:var(--pink);outline:none}
+.login-btn{width:100%;padding:15px;border:none;border-radius:12px;background:linear-gradient(135deg,var(--pink),var(--pink-deep));
+  color:#fff;font-family:'Oswald';font-weight:600;font-size:15px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;
+  transition:filter .15s,transform .1s;margin-top:6px}
+.login-btn:hover{filter:brightness(1.1)}
+.login-btn:active{transform:scale(.97)}
+.login-btn:disabled{opacity:.6;cursor:wait}
+.login-error{color:#ff5470;font-size:13px;margin-top:14px;display:none}
+@media (max-width:480px){.login-card{padding:36px 24px}}
+</style>
 </head>
 <body>
+<!-- ══ LOGIN ENTRENADOR ══ -->
+<div id="login-view" class="login-wrap">
+  <div class="login-card">
+    <img class="login-logo" id="loginLogo" alt="Acción Fútbol">
+    <div class="login-title">Portal del <em>Entrenador</em></div>
+    <div class="login-sub">Acceso restringido · Ingresa con tu cuenta de entrenador</div>
+    <input class="login-field" id="login-email" type="email" placeholder="Correo electrónico" autocomplete="email">
+    <input class="login-field" id="login-pass" type="password" placeholder="Contraseña" autocomplete="current-password">
+    <button class="login-btn" id="login-btn">Ingresar</button>
+    <div class="login-error" id="login-error">Credenciales incorrectas</div>
+  </div>
+</div>
 
 <!-- ══ HOME / LANDING ══ -->
 <div class="home-view" id="view-home">
@@ -1058,6 +1098,33 @@ $('logoImg').src = LOGO;
 $('homeLogo').src = LOGO;
 $('loading-logo').src = LOGO;
 $('logoImgA').src = LOGO;
+$('loginLogo').src = LOGO;
+
+/* ── login entrenador (Firebase asistencia-accion-futbol) ── */
+firebase.initializeApp({
+  apiKey: "AIzaSyDZZsCyfgVTBOswlFPrbdf_pr7uzmQgnTs",
+  authDomain: "asistencia-accion-futbol.firebaseapp.com",
+  projectId: "asistencia-accion-futbol",
+  storageBucket: "asistencia-accion-futbol.firebasestorage.app",
+  messagingSenderId: "1007230869241",
+  appId: "1:1007230869241:web:d11ce0c37a820325cecc28"
+});
+const fbAuth = firebase.auth();
+function loginError(msg){ const e=$('login-error'); e.textContent=msg; e.style.display='block'; }
+async function doLogin(){
+  const email=$('login-email').value.trim().toLowerCase(), pass=$('login-pass').value;
+  if(!email||!pass){ loginError('Ingresa correo y contraseña'); return; }
+  $('login-btn').disabled=true; $('login-btn').textContent='Ingresando…';
+  try{ await fbAuth.signInWithEmailAndPassword(email, pass); }
+  catch(e){
+    let msg='Credenciales incorrectas';
+    if(e.code==='auth/too-many-requests') msg='Demasiados intentos. Intenta más tarde';
+    loginError(msg); $('login-pass').value='';
+    $('login-btn').disabled=false; $('login-btn').textContent='Ingresar';
+  }
+}
+$('login-btn').onclick = doLogin;
+$('login-pass').addEventListener('keydown', e=>{ if(e.key==='Enter') doLogin(); });
 
 /* ── navegación entre vistas ── */
 function showHome(){
@@ -1113,7 +1180,7 @@ $('bne-partidos').onclick = ()=>{ location.href='/ficha-partido.html'; };
 $('bne-jugador').onclick = ()=>{ showFicha(); bneSetActive('jugador'); };
 $('bne-salir').onclick = ()=>{
   if(typeof firebase!=='undefined' && firebase.auth){
-    firebase.auth().signOut().then(()=>{ location.reload(); });
+    fbAuth.signOut().then(()=>{ location.reload(); });
   } else { location.reload(); }
 };
 
@@ -1171,10 +1238,16 @@ async function load(){
   setStatus('loading');
   loadingStep(10,'Conectando con el servidor');
   try{
-    const res = await fetch(API+'?action=fichaEntrenador', {cache:'no-store'});
+    const tk = await fbAuth.currentUser.getIdToken();
+    const res = await fetch(API+'?action=fichaEntrenador&idToken='+encodeURIComponent(tk), {cache:'no-store'});
     if(!res.ok) throw new Error('HTTP '+res.status);
     loadingStep(40,'Descargando base de datos');
     const rows = await res.json();
+    if(rows && rows.error==='No autorizado'){
+      loadingHide(); _iniciado=false; fbAuth.signOut();
+      loginError('Esta cuenta no tiene acceso al portal del entrenador.');
+      return;
+    }
     if(!Array.isArray(rows)||rows.length<2) throw new Error('Datos inesperados del servidor.');
 
     let h=-1;
@@ -2037,8 +2110,16 @@ async function loadAlertas(){
 }
 
 
-load();
-loadAsistencia();
+let _iniciado = false;
+fbAuth.onAuthStateChanged(user=>{
+  if(!user){ $('login-view').classList.add('show'); return; }
+  $('login-view').classList.remove('show');
+  $('login-btn').disabled=false; $('login-btn').textContent='Ingresar';
+  if(_iniciado) return;
+  _iniciado = true;
+  load();
+  loadAsistencia();
+});
 
 if('serviceWorker' in navigator){
   window.addEventListener('load', ()=>{
