@@ -57,6 +57,11 @@ input:focus,select:focus{border-color:var(--pink)}
 .toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 20px;font-size:14px;z-index:60;opacity:0;pointer-events:none;transition:.25s}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .loader{text-align:center;color:var(--muted);padding:30px;font-size:14px}
+.qr-badge{display:inline-block;font-size:9px;font-weight:700;color:var(--ok);border:1px solid var(--ok);border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:middle;white-space:nowrap}
+.player.recien{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok) inset}
+.live-note{font-size:11px;color:var(--muted);margin:-4px 0 12px;display:flex;align-items:center;gap:6px}
+.live-note i{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;animation:livep 1.6s ease-in-out infinite}
+@keyframes livep{50%{opacity:.25}}
 .mk-mot{flex:1;min-width:0;border:1px solid var(--warn);background:rgba(255,176,32,.12);color:var(--warn);border-radius:9px;height:44px;font-size:16px;cursor:pointer}
 .mk-wa{display:inline-flex;align-items:center;gap:4px;border:1px solid #25D366;background:rgba(37,211,102,.12);color:#25D366;border-radius:9px;padding:0 10px;height:38px;font-size:12px;font-weight:600;text-decoration:none;margin-left:2px;white-space:nowrap}
 .mk-obs{flex:1;min-width:0;border:1px solid #a97bff;background:rgba(169,123,255,.14);color:#c4a5ff;border-radius:9px;height:44px;font-family:'Oswald';font-weight:700;font-size:15px;cursor:pointer}
@@ -123,6 +128,7 @@ input:focus,select:focus{border-color:var(--pink)}
       <label>Filtrar por categoría</label>
       <select id="cat-filter"><option value="">Todas las categorías</option></select>
     </div>
+    <div class="live-note hidden" id="live-note"><i></i>En vivo: los jugadores que marcan con el QR aparecen solos.</div>
     <div class="summary" id="summary"></div>
     <div id="cat-totales"></div>
     <div id="roster"></div>
@@ -350,6 +356,7 @@ fbAuth.onAuthStateChanged(async user=>{
     $('fecha').value = todayStr();
     await cargarConfig();
   } else {
+    stopPoll();
     $('app').classList.add('hidden');
     $('savebar').classList.add('hidden');
     $('login').classList.remove('hidden');
@@ -387,6 +394,7 @@ $('btn-cargar').onclick = async ()=>{
   hideErr('app-err');
   const val=$('sedecat').value, fecha=$('fecha').value||todayStr();
   if(!val){ showErr('app-err','Elige sede y categoria.'); return; }
+  stopPoll();
   if(esSenior()){ await cargarSenior(val.split('||')[1], fecha); return; }
   setSeniorUI(false);
   const parts=val.split('||'), sede=parts[0], cat=parts[1];
@@ -398,12 +406,61 @@ $('btn-cargar').onclick = async ()=>{
     const data=await res.json();
     if(data.error){ showErr('app-err',data.error); $('roster').innerHTML=''; $('savebar').classList.add('hidden'); $('btn-cargar').disabled=false; return; }
     ROSTER=data.jugadores||[];
+    ROSTER.forEach(p=>{ p._srv=p.marca; });
     buildCatFilter();
     renderRoster();
     $('savebar').classList.remove('hidden');
+    startPoll(sede,cat,fecha);
   }catch(e){ showErr('app-err','No se pudo cargar la lista.'); $('roster').innerHTML=''; }
   $('btn-cargar').disabled=false;
 };
+
+/* ── EN VIVO: check-in por QR ──
+   Mientras la lista de HOY está abierta, cada 20 s relee el roster. Si una marca cambió en la
+   planilla desde la última lectura (p. ej. un jugador escaneó el QR), se aplica en pantalla;
+   lo que el entrenador marcó y aún no guardó se respeta si la planilla no cambió. */
+let POLL_T=null, POLL_BUSY=false, POLL_KEY='';
+function stopPoll(){ if(POLL_T){ clearInterval(POLL_T); POLL_T=null; } POLL_KEY=''; $('live-note').classList.add('hidden'); }
+function startPoll(sede,cat,fecha){
+  stopPoll();
+  if(fecha!==todayStr()) return;                 // los check-in QR son siempre del día
+  POLL_KEY=sede+'||'+cat+'||'+fecha;
+  POLL_T=setInterval(()=>pollRoster(sede,cat,fecha), 20000);
+  $('live-note').classList.remove('hidden');
+}
+async function pollRoster(sede,cat,fecha){
+  const key=sede+'||'+cat+'||'+fecha;
+  if(POLL_KEY!==key || document.hidden || POLL_BUSY) return;
+  if(($('sedecat').value||'')!==sede+'||'+cat || ($('fecha').value||todayStr())!==fecha){ stopPoll(); return; }
+  POLL_BUSY=true;
+  try{
+    const t=await token();
+    const q='?action=roster&sede='+encodeURIComponent(sede)+'&cat='+encodeURIComponent(cat)+'&fecha='+encodeURIComponent(fecha)+'&idToken='+encodeURIComponent(t);
+    const res=await fetch(API_ASIS+q,{cache:'no-store'});
+    const data=await res.json();
+    if(data.error || !data.jugadores || POLL_KEY!==key) return;
+    const byRow={}; data.jugadores.forEach(s=>{ byRow[s.row]=s; });
+    const llegaron=[]; let cambio=false;
+    ROSTER.forEach(p=>{
+      const s=byRow[p.row];
+      if(!s || s.nombre!==p.nombre) return;      // la planilla cambió de forma: no tocar
+      if((s.qr||'')!==(p.qr||'')){ p.qr=s.qr; cambio=true; }
+      if(s.marca!==p._srv){
+        p._srv=s.marca;
+        if(p.marca!==s.marca){
+          p.marca=s.marca; cambio=true;
+          if(s.marca==='OK' && s.qr){ p._recien=true; llegaron.push(p.nombre); }
+        }
+      }
+    });
+    if(cambio) renderRoster();
+    if(llegaron.length) toast('📱 Llegó: '+llegaron.join(', '));
+  }catch(e){}
+  finally{ POLL_BUSY=false; }
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden && POLL_KEY){ const p=POLL_KEY.split('||'); pollRoster(p[0],p[1],p[2]); }
+});
 
 /* ── SENIOR (AM/PM) integrado ── */
 async function cargarSenior(turno,fecha){
@@ -481,7 +538,8 @@ function estBadge(e){
 }
 function playerHTML(p,i){
   const marca=(p.marca||'').toUpperCase();
-  let html='<div class="player"><div class="pname"><div class="pn">'+esc(p.nombre)+estBadge(p.estado)+'</div>'+(p.rut?'<div class="prut">'+esc(p.rut)+'</div>':'')+'</div><div class="marks">';
+  const qr=(marca==='OK' && p.qr) ? '<span class="qr-badge">📱 QR '+esc(p.qr)+'</span>' : '';
+  let html='<div class="player'+(p._recien&&marca==='OK'?' recien':'')+'"><div class="pname"><div class="pn">'+esc(p.nombre)+estBadge(p.estado)+qr+'</div>'+(p.rut?'<div class="prut">'+esc(p.rut)+'</div>':'')+'</div><div class="marks">';
   MARCAS.forEach(m=>{ html+='<button class="mk '+m.toLowerCase()+(marca===m?' on':'')+'" data-i="'+i+'" data-m="'+m+'">'+m+'</button>'; });
   if(marca==='J') html+='<button class="mk-mot" data-i="'+i+'" title="Ver / escribir motivo">'+(p.opcion?'💬✓':'💬')+'</button>';
   html+='<button class="mk-obs" data-i="'+i+'" title="Observación del entrenador">OBS</button>';

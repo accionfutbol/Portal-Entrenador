@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Acción Fútbol · QR de asistencia por sede</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+@page{size:A4 portrait;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e9e9ee;font-family:'Inter',system-ui,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{position:sticky;top:0;z-index:5;background:#0c0c0e;color:#fff;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar b{font-family:'Oswald';letter-spacing:.06em;text-transform:uppercase;margin-right:auto}
+.bar button{background:#ff2e93;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-family:'Oswald';font-weight:600;letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
+.bar label{font-size:12px;display:flex;gap:6px;align-items:center}
+.poster{width:210mm;height:297mm;margin:16px auto;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:20mm 18mm 16mm;page-break-after:always;break-after:page;position:relative;overflow:hidden}
+.poster:before{content:"";position:absolute;left:0;right:0;top:0;height:9mm;background:#ff2e93}
+.brand{font-family:'Oswald';font-weight:700;font-size:15pt;letter-spacing:.25em;color:#ff2e93;text-transform:uppercase;margin-top:4mm}
+.head{font-family:'Oswald';font-weight:700;font-size:38pt;line-height:1.02;text-align:center;text-transform:uppercase;margin-top:6mm}
+.head em{color:#ff2e93;font-style:normal}
+.sede{font-family:'Oswald';font-weight:700;font-size:26pt;letter-spacing:.04em;text-transform:uppercase;background:#0c0c0e;color:#fff;border-radius:4mm;padding:2mm 9mm;margin-top:6mm}
+.qr{width:118mm;height:118mm;border:2.5mm solid #0c0c0e;border-radius:6mm;padding:5mm;display:flex;align-items:center;justify-content:center}
+.qr svg{width:100%;height:100%}
+.steps{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:5mm}
+.step{border:1.2mm solid #f0f0f3;border-radius:4mm;padding:4mm;text-align:center}
+.step .n{font-family:'Oswald';font-weight:700;font-size:20pt;color:#ff2e93}
+.step .x{font-size:10.5pt;line-height:1.35;margin-top:1mm}
+.url{font-size:8.5pt;color:#888;word-break:break-all;text-align:center}
+@media print{
+  body{background:#fff}
+  .bar{display:none}
+  .poster{margin:0}
+}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>QR de asistencia · imprimir</b>
+  <button onclick="window.print()">🖨️ Imprimir / PDF</button>
+</div>
+<div id="posters"></div>
+
+<script>
+/* Un QR fijo por sede. El jugador lo escanea, entra con su cuenta del portal y queda presente (OK)
+   en la lista de HOY de esa sede. Para agregar una sede: añadirla a SEDES (mismo nombre de la
+   LISTA MAESTRA; el backend busca las listas cuya sede contiene este nombre). */
+const BASE = 'https://jugadoraccionfutbol.cl/checkin.html?sede=';
+const SEDES = ['LAS CONDES', 'PEÑALOLÉN', 'LA FLORIDA', 'MAIPÚ'];
+
+function poster(sede){
+  const url = BASE + encodeURIComponent(sede);
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+  return '<section class="poster">'+
+    '<div class="brand">Acción Fútbol</div>'+
+    '<div class="head">Escanea y marca<br><em>tu asistencia</em></div>'+
+    '<div class="sede">'+sede+'</div>'+
+    '<div class="qr">'+qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true })+'</div>'+
+    '<div class="steps">'+
+      '<div class="step"><div class="n">1</div><div class="x">Abre la <b>cámara</b> de tu celular y apunta al código</div></div>'+
+      '<div class="step"><div class="n">2</div><div class="x">Toca el enlace. La 1ª vez, entra con tu cuenta del <b>portal del jugador</b></div></div>'+
+      '<div class="step"><div class="n">3</div><div class="x">¡Listo! Quedas <b>presente</b> y tu entrenador lo ve al instante</div></div>'+
+    '</div>'+
+    '<div class="url">'+url+'</div>'+
+  '</section>';
+}
+
+// ?sede=XXX imprime solo esa sede; sin parámetro, todas.
+const pedida = (new URLSearchParams(location.search).get('sede') || '').trim();
+document.getElementById('posters').innerHTML = (pedida ? [pedida] : SEDES).map(poster).join('');
+</script>
+</body>
+</html>
