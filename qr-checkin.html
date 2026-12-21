@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Acción Fútbol · QR de asistencia por sede</title>
+<meta name="robots" content="noindex,nofollow">
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -13,7 +16,15 @@ body{background:#e9e9ee;font-family:'Inter',system-ui,sans-serif;color:#111;-web
 .bar{position:sticky;top:0;z-index:5;background:#0c0c0e;color:#fff;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .bar b{font-family:'Oswald';letter-spacing:.06em;text-transform:uppercase;margin-right:auto}
 .bar button{background:#ff2e93;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-family:'Oswald';font-weight:600;letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
-.bar label{font-size:12px;display:flex;gap:6px;align-items:center}
+.bar a{color:#fff;font-size:13px;text-decoration:none}
+.box{max-width:380px;margin:48px auto;background:#fff;border-radius:16px;padding:26px 22px}
+.box h1{font-family:'Oswald';font-size:20px;text-transform:uppercase;margin-bottom:6px}
+.box p{font-size:14px;color:#555;line-height:1.45;margin-bottom:16px}
+.box label{display:block;font-size:12px;font-weight:600;color:#555;margin-bottom:5px}
+.box input{width:100%;font:16px 'Inter';padding:12px;border:1.5px solid #d5d5dc;border-radius:10px;margin-bottom:14px}
+.box button{width:100%;background:#ff2e93;color:#fff;border:none;border-radius:10px;padding:13px;font-family:'Oswald';font-weight:600;font-size:15px;letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
+.box .err{color:#c0142c;font-size:13px;margin-top:12px}
+.hidden{display:none !important}
 .poster{width:210mm;height:297mm;margin:16px auto;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:20mm 18mm 16mm;page-break-after:always;break-after:page;position:relative;overflow:hidden}
 .poster:before{content:"";position:absolute;left:0;right:0;top:0;height:9mm;background:#ff2e93}
 .brand{font-family:'Oswald';font-weight:700;font-size:15pt;letter-spacing:.25em;color:#ff2e93;text-transform:uppercase;margin-top:4mm}
@@ -29,7 +40,7 @@ body{background:#e9e9ee;font-family:'Inter',system-ui,sans-serif;color:#111;-web
 .url{font-size:8.5pt;color:#888;word-break:break-all;text-align:center}
 @media print{
   body{background:#fff}
-  .bar{display:none}
+  .bar,.box{display:none}
   .poster{margin:0}
 }
 </style>
@@ -37,19 +48,32 @@ body{background:#e9e9ee;font-family:'Inter',system-ui,sans-serif;color:#111;-web
 <body>
 <div class="bar">
   <b>QR de asistencia · imprimir</b>
-  <button onclick="window.print()">🖨️ Imprimir / PDF</button>
+  <a href="/">Inicio</a>
+  <button id="btn-print" class="hidden" onclick="window.print()">🖨️ Imprimir / PDF</button>
 </div>
+<div class="box" id="msg"><p style="margin:0" id="msg-txt">Cargando…</p></div>
+<form class="box hidden" id="login">
+  <h1>Ingresa como entrenador</h1>
+  <p>Los QR llevan una clave de la sede, por eso solo se ven con la cuenta de asistencia.</p>
+  <label for="email">Correo</label><input type="email" id="email" autocomplete="username">
+  <label for="pass">Contraseña</label><input type="password" id="pass" autocomplete="current-password">
+  <button id="btn-login">Ingresar</button>
+  <div class="err" id="login-err"></div>
+</form>
 <div id="posters"></div>
 
 <script>
-/* Un QR fijo por sede. El jugador lo escanea, entra con su cuenta del portal y queda presente (OK)
-   en la lista de HOY de esa sede. Para agregar una sede: añadirla a SEDES (mismo nombre de la
-   LISTA MAESTRA; el backend busca las listas cuya sede contiene este nombre). */
-const BASE = 'https://jugadoraccionfutbol.cl/checkin.html?sede=';
+/* Un QR fijo por sede. El jugador lo escanea, elige su categoría, toca su nombre en la lista de HOY
+   y queda presente (OK), sin iniciar sesión. El QR lleva la clave secreta de la sede (k), que solo
+   entrega el backend a la cuenta de entrenadores. Para agregar una sede: añadirla a SEDES (el backend
+   ofrece las listas cuya sede contiene este nombre, más PROYECCIÓN, PRO ELITE y FEMENINO). */
+const API_ASIS = 'https://script.google.com/macros/s/AKfycbwa53UNt6Q1MmxCt9g8EGB63Hu_r-UqzUQ1Uh51YWfe5ZuZCFTSVenPFLUGOVnghbIt/exec';
+const BASE = 'https://www.jugadoraccionfutbol.cl/checkin.html';
 const SEDES = ['LAS CONDES', 'PEÑALOLÉN', 'LA FLORIDA', 'MAIPÚ'];
+const $ = id => document.getElementById(id);
 
-function poster(sede){
-  const url = BASE + encodeURIComponent(sede);
+function poster(sede, clave){
+  const url = BASE + '?sede=' + encodeURIComponent(sede) + '&k=' + clave;
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
   return '<section class="poster">'+
     '<div class="brand">Acción Fútbol</div>'+
@@ -58,16 +82,48 @@ function poster(sede){
     '<div class="qr">'+qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true })+'</div>'+
     '<div class="steps">'+
       '<div class="step"><div class="n">1</div><div class="x">Abre la <b>cámara</b> de tu celular y apunta al código</div></div>'+
-      '<div class="step"><div class="n">2</div><div class="x">Toca el enlace. La 1ª vez, entra con tu cuenta del <b>portal del jugador</b></div></div>'+
-      '<div class="step"><div class="n">3</div><div class="x">¡Listo! Quedas <b>presente</b> y tu entrenador lo ve al instante</div></div>'+
+      '<div class="step"><div class="n">2</div><div class="x">Toca el enlace y elige tu <b>categoría</b></div></div>'+
+      '<div class="step"><div class="n">3</div><div class="x">Busca y toca <b>tu nombre</b>. ¡Listo, quedas presente!</div></div>'+
     '</div>'+
-    '<div class="url">'+url+'</div>'+
+    '<div class="url">jugadoraccionfutbol.cl</div>'+
   '</section>';
 }
 
 // ?sede=XXX imprime solo esa sede; sin parámetro, todas.
 const pedida = (new URLSearchParams(location.search).get('sede') || '').trim();
-document.getElementById('posters').innerHTML = (pedida ? [pedida] : SEDES).map(poster).join('');
+
+function mensaje(t){ $('msg-txt').textContent = t; $('msg').classList.toggle('hidden', !t); }
+async function mostrar(user){
+  mensaje('Preparando los afiches…');
+  try{
+    const lista = pedida ? [pedida] : SEDES;
+    const t = await user.getIdToken();
+    const res = await fetch(API_ASIS+'?action=qrclaves&sedes='+encodeURIComponent(lista.join('|'))+'&idToken='+encodeURIComponent(t), {cache:'no-store'});
+    const d = await res.json();
+    if(d.error || !d.claves){ mensaje('No se pudieron preparar los afiches: '+(d.error||'respuesta no válida')); return; }
+    $('posters').innerHTML = lista.map(s => poster(s, d.claves[s])).join('');
+    $('btn-print').classList.remove('hidden'); mensaje('');
+  }catch(e){ mensaje('No se pudieron preparar los afiches. Revisa tu conexión y recarga la página.'); }
+}
+
+firebase.initializeApp({
+  apiKey: "AIzaSyDZZsCyfgVTBOswlFPrbdf_pr7uzmQgnTs",
+  authDomain: "asistencia-accion-futbol.firebaseapp.com",
+  projectId: "asistencia-accion-futbol",
+  storageBucket: "asistencia-accion-futbol.firebasestorage.app",
+  messagingSenderId: "1007230869241",
+  appId: "1:1007230869241:web:d11ce0c37a820325cecc28"
+});
+firebase.auth().onAuthStateChanged(user => {
+  $('login').classList.toggle('hidden', !!user);
+  if(user) mostrar(user); else { $('posters').innerHTML=''; $('btn-print').classList.add('hidden'); mensaje(''); }
+});
+$('login').onsubmit = async e => {
+  e.preventDefault(); $('login-err').textContent=''; $('btn-login').disabled=true;
+  try{ await firebase.auth().signInWithEmailAndPassword($('email').value.trim(), $('pass').value); }
+  catch(x){ $('login-err').textContent='No se pudo ingresar. Revisa el correo y la contraseña.'; }
+  $('btn-login').disabled=false;
+};
 </script>
 </body>
 </html>
