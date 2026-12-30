@@ -63,10 +63,10 @@ body{background:#e9e9ee;font-family:'Inter',system-ui,sans-serif;color:#111;-web
 <div id="posters"></div>
 
 <script>
-/* Un QR fijo por sede. El jugador lo escanea, elige su categoría, toca su nombre en la lista de HOY
-   y queda presente (OK), sin iniciar sesión. El QR lleva la clave secreta de la sede (k), que solo
+/* Un QR fijo por sede. El jugador lo escanea, escribe su RUT, ve su nombre y presiona que asistió:
+   queda presente (OK) en la lista de HOY, sin iniciar sesión. El QR lleva la clave secreta de la sede (k), que solo
    entrega el backend a la cuenta de entrenadores. Para agregar una sede: añadirla a SEDES (el backend
-   ofrece las listas cuya sede contiene este nombre, más PROYECCIÓN, PRO ELITE y FEMENINO). */
+   ofrece SOLO las listas cuya sede contiene este nombre). */
 const API_ASIS = 'https://script.google.com/macros/s/AKfycbwa53UNt6Q1MmxCt9g8EGB63Hu_r-UqzUQ1Uh51YWfe5ZuZCFTSVenPFLUGOVnghbIt/exec';
 const BASE = 'https://www.jugadoraccionfutbol.cl/checkin.html';
 const SEDES = ['LAS CONDES', 'PEÑALOLÉN', 'LA FLORIDA', 'MAIPÚ'];
@@ -82,8 +82,8 @@ function poster(sede, clave){
     '<div class="qr">'+qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true })+'</div>'+
     '<div class="steps">'+
       '<div class="step"><div class="n">1</div><div class="x">Abre la <b>cámara</b> de tu celular y apunta al código</div></div>'+
-      '<div class="step"><div class="n">2</div><div class="x">Toca el enlace y elige tu <b>categoría</b></div></div>'+
-      '<div class="step"><div class="n">3</div><div class="x">Busca y toca <b>tu nombre</b>. ¡Listo, quedas presente!</div></div>'+
+      '<div class="step"><div class="n">2</div><div class="x">Toca el enlace y escribe tu <b>RUT</b></div></div>'+
+      '<div class="step"><div class="n">3</div><div class="x">Revisa <b>tu nombre</b> y presiona que asististe</div></div>'+
     '</div>'+
     '<div class="url">jugadoraccionfutbol.cl</div>'+
   '</section>';
